@@ -35,6 +35,8 @@ getenforce                    # Режим SELinux
 1. Определить пользователя, группы, shell и текущий каталог.
 2. Проверить запуск команды от обычного пользователя и через `sudo`.
 3. Получить код возврата успешной и ошибочной команды.
+4. Посмотреть базовую информацию о системе и активной сессии.
+5. Проверить, что смена каталога действует только в текущей shell.
 
 ```bash
 # Перейти в рабочую зону
@@ -51,8 +53,31 @@ id
 echo "$SHELL"
 echo "$PATH"
 
+# Вывести имя хоста, ядро и текущее время
+hostnamectl
+uname -r
+date
+
+# Проверить терминал и активных пользователей
+tty
+who
+
+# Вывести группы текущего пользователя двумя способами
+groups
+id -nG
+
+# Посмотреть несколько переменных окружения
+printenv USER HOME LANG
+
+# Перейти в корень дерева и вернуться назад
+cd /
+pwd
+cd -
+pwd
+
 # Проверить выполнение одной команды с правами root
 sudo whoami                   # Ожидается root
+sudo id                       # UID 0 и группы root
 
 # Успешная команда возвращает 0
 ls /tmp
@@ -61,6 +86,12 @@ echo "$?"                     # Ожидается 0
 # Ошибочная команда возвращает ненулевой код
 ls /no-such-directory
 echo "$?"                     # Ожидается не 0
+
+# Команды true и false удобны для проверки кодов возврата
+true
+echo "$?"                     # Ожидается 0
+false
+echo "$?"                     # Ожидается 1
 ```
 
 **Контроль:** видно имя пользователя, группы, shell, текущий каталог и разные коды возврата.
@@ -77,8 +108,9 @@ echo "$?"                     # Ожидается не 0
 2. Создать переменную и сравнить двойные, одинарные и отсутствующие кавычки.
 3. Разобрать glob-шаблоны `*`, `?`, `[abc]` и скрытые файлы.
 4. Проверить поведение шаблона без совпадений.
-5. Разделить stdout и stderr.
-6. Собрать простой pipeline.
+5. Сравнить globbing в выводе `echo`, `ls` и цикле `for`.
+6. Разделить stdout и stderr.
+7. Собрать простой pipeline и проверить ввод из файла.
 
 ```bash
 # Перейти в рабочую зону
@@ -130,11 +162,37 @@ ls glob-demo/data-0?.csv
 # [12] соответствует одному символу из списка
 ls glob-demo/data-0[12].csv
 
+# Добавить файлы для диапазонов и отрицания
+touch glob-demo/data-10.csv glob-demo/data-A.csv
+
+# Диапазон [0-9] выбирает одну цифру
+ls glob-demo/data-[0-9][0-9].csv
+
+# [!0-9] выбирает один символ, который не является цифрой
+ls glob-demo/data-[!0-9].csv
+
 # Скрытые файлы проверяются отдельно
 ls -A glob-demo
 
+# echo показывает, во что shell раскрыла шаблон
+echo glob-demo/*.txt
+echo glob-demo/data-0?.csv
+
+# Цикл получает уже раскрытый shell список файлов
+for file in glob-demo/*.csv; do
+  echo "CSV file: $file"
+done
+
+# Globbing по вложенному каталогу
+mkdir -p glob-demo/nested
+touch glob-demo/nested/inside.txt
+ls glob-demo/*/*.txt
+
 # Если совпадений нет, шаблон может попасть в команду как обычный текст
 ls glob-demo/*.conf
+
+# nullglob меняет поведение только в этой subshell
+( shopt -s nullglob; echo glob-demo/*.conf )
 
 # Перед опасной командой сначала проверяется список совпадений
 ls glob-demo/*.log
@@ -146,6 +204,20 @@ ls /tmp /no-such-directory > stdout.txt 2> stderr.txt
 # Прочитать оба файла
 cat stdout.txt                 # Обычный вывод
 cat stderr.txt                 # Ошибка
+
+# Добавить вывод в существующий файл
+ls glob-demo >> stdout.txt
+cat stdout.txt
+
+# Подготовить файл для stdin
+cat > stdin-demo.txt <<'EOF'
+alpha
+beta
+gamma
+EOF
+
+# Передать файл на stdin команды
+wc -l < stdin-demo.txt
 
 # Собрать простой pipeline
 find /tmp/linux101-labs -type f | wc -l
@@ -168,7 +240,8 @@ find /tmp/linux101-labs -type f | wc -l
 5. Найти страницы через `apropos` и `man -k`.
 6. Различить совпадающие имена через `whatis` и `man -f`.
 7. Найти разделы `SYNOPSIS`, `FILES`, `SEE ALSO`.
-8. Проверить `info` и `/usr/share/doc`, если они доступны.
+8. Посмотреть, где физически лежат man-страницы.
+9. Проверить `info`, `/usr/share/doc` и документацию пакета, если они доступны.
 
 ```bash
 # Перейти в рабочую зону
@@ -187,16 +260,32 @@ ls --help | head -30
 # Найти путь к man-странице ls
 man -w ls
 
+# Найти путь к man-странице самой команды man
+man -w man
+
 # Открыть man-страницу пользовательской команды
 man ls
+
+# Открыть документацию по самой справочной системе
+man man
 
 # Найти страницы по слову в кратком описании
 apropos passwd | head
 man -k password | head
 
+# Найти пользовательские команды, связанные с каталогами
+apropos -s 1 directory | head
+
+# Найти справку по glob-шаблонам
+apropos glob | head
+man 7 glob
+
 # Показать краткое описание точного имени
 whatis passwd
 man -f passwd
+
+# Показать все найденные man-страницы с именем passwd без открытия
+man -wa passwd
 
 # Если поиск ничего не находит, обновить индекс whatis
 sudo mandb
@@ -211,15 +300,26 @@ man 5 fstab
 # Вытащить SYNOPSIS из man-страницы
 man find | col -b | grep -A8 '^SYNOPSIS'
 
+# Найти блок OPTIONS в man-странице ls
+man ls | col -b | grep -A12 '^OPTIONS'
+
 # Найти FILES и SEE ALSO в passwd(5)
 man 5 passwd | col -b | grep -A12 '^FILES'
 man 5 passwd | col -b | grep -A8 '^SEE ALSO'
+
+# Посмотреть каталоги с установленными man-страницами
+ls /usr/share/man
+ls /usr/share/man/man1 | head
+ls /usr/share/man/man5 | head
 
 # Открыть info-документацию, если info установлен
 if command -v info >/dev/null; then info coreutils; fi
 
 # Найти документацию bash, если пакет документации установлен
 ls /usr/share/doc/bash* 2>/dev/null
+
+# Узнать, какому пакету принадлежит команда man
+rpm -qf "$(command -v man)"
 
 # Посмотреть документацию пакета через RPM-базу
 rpm -qd bash | head
@@ -238,14 +338,25 @@ rpm -qd bash | head
 1. Посмотреть каталоги первого уровня.
 2. Проверить монтирования.
 3. Сравнить устройства и файловые системы.
-4. Найти файлы через `find`.
+4. Проверить назначение нескольких стандартных каталогов.
+5. Найти файлы через `find` по имени, типу и времени изменения.
 
 ```bash
 # Вывести каталоги первого уровня
 ls -l /
 
+# Посмотреть права и владельцев стандартных каталогов
+ls -ld / /etc /home /tmp /usr /var
+
+# Проверить, какие каталоги являются symbolic link
+ls -ld /bin /sbin /lib /lib64 2>/dev/null
+
 # Вывести текущие монтирования
 findmnt | head
+
+# Посмотреть монтирование корня и временного каталога
+findmnt /
+findmnt -T /tmp
 
 # Вывести блочные устройства и файловые системы
 lsblk -f
@@ -253,13 +364,31 @@ lsblk -f
 # Вывести использование файловых систем
 df -hT
 
+# Посмотреть тип файловой системы для нескольких путей
+stat -f /
+stat -f /tmp
+
 # Создать файлы для поиска
 mkdir -p /tmp/linux101-labs/find-demo
 touch /tmp/linux101-labs/find-demo/app.log
 touch /tmp/linux101-labs/find-demo/readme.txt
+touch /tmp/linux101-labs/find-demo/empty.conf
+mkdir -p /tmp/linux101-labs/find-demo/archive
 
 # Найти log-файлы в рабочей зоне
 find /tmp/linux101-labs -type f -name '*.log'
+
+# Найти только каталоги первого уровня внутри рабочей зоны
+find /tmp/linux101-labs -maxdepth 1 -type d
+
+# Найти пустые файлы
+find /tmp/linux101-labs/find-demo -type f -empty
+
+# Найти файлы, измененные за последние сутки
+find /tmp/linux101-labs/find-demo -type f -mtime -1
+
+# Для найденных файлов вывести подробный список через безопасный -exec
+find /tmp/linux101-labs/find-demo -type f -exec ls -l {} \;
 ```
 
 **Контроль:** видно, что `/` является единым деревом, а mount points подключают разные файловые системы.
@@ -275,7 +404,8 @@ find /tmp/linux101-labs -type f -name '*.log'
 1. Создать файл и каталог.
 2. Скопировать, переименовать и удалить файл.
 3. Создать hard link и symbolic link.
-4. Создать и проверить tar-архив.
+4. Сравнить inode, размер, тип файла и цель symbolic link.
+5. Создать, проверить и распаковать tar-архив.
 
 ```bash
 # Подготовить каталог
@@ -284,12 +414,22 @@ cd /tmp/linux101-labs/files
 
 # Создать файл
 echo "Linux101" > original.txt
+echo "second line" >> original.txt
+
+# Прочитать файл и посмотреть его тип
+cat original.txt
+file original.txt
 
 # Скопировать файл
 cp original.txt copy.txt
 
 # Переименовать копию
 mv copy.txt renamed.txt
+
+# Создать вложенный каталог и скопировать туда файл
+mkdir -p nested
+cp original.txt nested/from-original.txt
+ls -l nested
 
 # Создать hard link
 ln original.txt hardlink.txt
@@ -299,15 +439,30 @@ ln -s original.txt symlink.txt
 
 # Сравнить inode и ссылки
 ls -li
+stat original.txt hardlink.txt symlink.txt
+
+# Посмотреть, куда указывает symbolic link
+readlink symlink.txt
+
+# Проверить, что hard link читает то же содержимое
+cat hardlink.txt
 
 # Создать архив
-tar -czf files.tar.gz original.txt hardlink.txt symlink.txt
+tar -czf files.tar.gz original.txt hardlink.txt symlink.txt nested
 
 # Посмотреть содержимое архива без распаковки
 tar -tzf files.tar.gz
 
+# Распаковать архив в отдельный каталог
+mkdir -p restored
+tar -xzf files.tar.gz -C restored
+find restored -maxdepth 2 -type f -exec ls -li {} \;
+
 # Удалить временный файл
 rm renamed.txt
+
+# Проверить, что остальные объекты остались
+ls -la
 ```
 
 **Контроль:** у `original.txt` и `hardlink.txt` одинаковый inode, а `symlink.txt` содержит путь.
@@ -323,7 +478,9 @@ rm renamed.txt
 1. Создать временный лог.
 2. Найти ошибки через `grep`.
 3. Посчитать уровни сообщений.
-4. Выполнить простую замену через `sed`.
+4. Посмотреть начало, конец и нумерацию строк.
+5. Выполнить простую замену через `sed`.
+6. Сохранить результат pipeline через `tee`.
 
 ```bash
 # Создать временный лог
@@ -338,17 +495,40 @@ EOF
 # Найти строки ERROR
 grep 'ERROR' /tmp/linux101-labs/app.log
 
+# Найти строки ERROR с номерами
+grep -n 'ERROR' /tmp/linux101-labs/app.log
+
 # Найти WARN или ERROR
 grep -E 'WARN|ERROR' /tmp/linux101-labs/app.log
 
+# Вывести все строки, кроме INFO
+grep -v '^INFO' /tmp/linux101-labs/app.log
+
+# Посмотреть начало, конец и число строк
+head -2 /tmp/linux101-labs/app.log
+tail -2 /tmp/linux101-labs/app.log
+wc -l /tmp/linux101-labs/app.log
+
+# Пронумеровать строки
+nl -ba /tmp/linux101-labs/app.log
+
 # Посчитать уровни сообщений
 awk '{print $1}' /tmp/linux101-labs/app.log | sort | uniq -c
+
+# Вывести только строки ERROR через awk
+awk '$1 == "ERROR" {print}' /tmp/linux101-labs/app.log
+
+# Сохранить уровни сообщений в отдельный файл и одновременно вывести на экран
+awk '{print $1}' /tmp/linux101-labs/app.log | sort | uniq -c | tee /tmp/linux101-labs/levels.txt
 
 # Создать копию для безопасного изменения
 cp /tmp/linux101-labs/app.log /tmp/linux101-labs/app-copy.log
 
 # Заменить failed на FAILED в копии
 sed -i.bak 's/failed/FAILED/g' /tmp/linux101-labs/app-copy.log
+
+# Вывести только первые три строки через sed
+sed -n '1,3p' /tmp/linux101-labs/app-copy.log
 
 # Сравнить измененный файл с backup
 diff -u /tmp/linux101-labs/app-copy.log.bak /tmp/linux101-labs/app-copy.log
@@ -367,7 +547,8 @@ diff -u /tmp/linux101-labs/app-copy.log.bak /tmp/linux101-labs/app-copy.log
 1. Открыть системный файл только для чтения.
 2. Найти строку.
 3. Создать временный файл и сохранить изменение.
-4. Проверить результат вне vim.
+4. Выполнить простую замену и добавить строку.
+5. Проверить результат вне vim и сравнить с копией.
 
 ```bash
 # Открыть passwd только для чтения
@@ -380,22 +561,33 @@ vim -R /etc/passwd
 
 # Создать временный файл
 echo "option=old" > /tmp/linux101-labs/vim.conf
+echo "enabled=yes" >> /tmp/linux101-labs/vim.conf
+
+# Сделать копию перед правкой
+cp /tmp/linux101-labs/vim.conf /tmp/linux101-labs/vim.conf.before
 
 # Открыть файл для редактирования
 vim /tmp/linux101-labs/vim.conf
 
 # Внутри vim выполнить:
 # gg            # Перейти к первой строке
-# cc            # Заменить строку целиком
-# option=new    # Ввести новое значение
+# /option       # Найти строку option
+# cw            # Заменить слово под курсором
+# setting       # Ввести новое имя параметра
 # Esc           # Вернуться в normal mode
+# G             # Перейти в конец файла
+# o             # Открыть новую строку ниже
+# timeout=30    # Добавить строку
+# Esc           # Вернуться в normal mode
+# :set number   # Включить номера строк
 # :wq           # Сохранить и выйти
 
 # Проверить результат
 cat /tmp/linux101-labs/vim.conf
+diff -u /tmp/linux101-labs/vim.conf.before /tmp/linux101-labs/vim.conf
 ```
 
-**Контроль:** файл `vim.conf` содержит `option=new`.
+**Контроль:** файл `vim.conf` изменен только в рабочей зоне, а `diff` показывает внесенные строки.
 
 ## Лабораторная работа 8. Пользователи и группы
 
@@ -409,33 +601,48 @@ cat /tmp/linux101-labs/vim.conf
 2. Проверить записи через `getent` и `id`.
 3. Добавить пользователя в дополнительную группу.
 4. Проверить состояние пароля и параметры срока действия.
-5. Удалить временного пользователя.
+5. Выполнить простую команду от имени временного пользователя.
+6. Удалить временного пользователя.
 
 ```bash
 # Создать временную группу
 sudo groupadd linux101lab
 
+# Проверить запись группы
+getent group linux101lab
+
 # Создать временного пользователя с home directory и bash
-sudo useradd -m -s /bin/bash -G linux101lab labuser
+sudo useradd -m -s /bin/bash -c "Linux101 lab user" -G linux101lab labuser
 
 # Задать пароль интерактивно, если нужна проверка входа
 sudo passwd labuser
 
 # Проверить запись пользователя через NSS
 getent passwd labuser
+sudo getent shadow labuser | cut -d: -f1,2
 
 # Проверить группы пользователя
 id labuser
+groups labuser
+
+# Проверить домашний каталог
+sudo ls -ld /home/labuser
 
 # Добавить пользователя в административную группу wheel
 sudo usermod -aG wheel labuser
 
 # Проверить итоговые группы
 id labuser
+getent group wheel
 
 # Проверить состояние пароля и срок действия
 sudo passwd -S labuser
 sudo chage -l labuser
+
+# Выполнить простую команду от имени пользователя
+sudo -u labuser whoami
+sudo -u labuser bash -c 'echo "hello from labuser" > /home/labuser/lab-file.txt'
+sudo ls -l /home/labuser
 
 # Удалить временного пользователя вместе с home directory
 sudo userdel -r labuser
@@ -458,7 +665,8 @@ sudo groupdel linux101lab
 2. Изменить права через `chmod`.
 3. Проверить владельца, группу и `umask`.
 4. Посмотреть special bits.
-5. Посмотреть SELinux-контекст.
+5. Проверить права каждого каталога в пути.
+6. Посмотреть SELinux-контекст.
 
 ```bash
 # Подготовить каталог
@@ -475,8 +683,17 @@ chmod 600 /tmp/linux101-labs/perm/secret.txt
 # Проверить права
 ls -l /tmp/linux101-labs/perm/secret.txt
 
+# Поменять права символическим способом
+chmod u=rw,g=r,o= /tmp/linux101-labs/perm/secret.txt
+ls -l /tmp/linux101-labs/perm/secret.txt
+
+# Вернуть строгий режим числом
+chmod 600 /tmp/linux101-labs/perm/secret.txt
+ls -l /tmp/linux101-labs/perm/secret.txt
+
 # Изменить владельца и группу на текущего пользователя и его primary group
 sudo chown "$USER:$(id -gn)" /tmp/linux101-labs/perm/secret.txt
+ls -l /tmp/linux101-labs/perm/secret.txt
 
 # Проверить текущую umask
 umask
@@ -489,6 +706,21 @@ ls -ld /tmp/linux101-labs/perm/umask-file /tmp/linux101-labs/perm/umask-dir
 mkdir -p /tmp/linux101-labs/perm/sticky
 chmod 1777 /tmp/linux101-labs/perm/sticky
 ls -ld /tmp/linux101-labs/perm/sticky
+
+# Создать каталог с наследованием группы
+mkdir -p /tmp/linux101-labs/perm/setgid
+chgrp "$(id -gn)" /tmp/linux101-labs/perm/setgid
+chmod 2775 /tmp/linux101-labs/perm/setgid
+touch /tmp/linux101-labs/perm/setgid/group-file.txt
+ls -ld /tmp/linux101-labs/perm/setgid
+ls -l /tmp/linux101-labs/perm/setgid/group-file.txt
+
+# Проверить влияние execute bit на каталог
+mkdir -p /tmp/linux101-labs/perm/path-test
+echo "path check" > /tmp/linux101-labs/perm/path-test/file.txt
+chmod 700 /tmp/linux101-labs/perm/path-test
+namei -l /tmp/linux101-labs/perm/path-test/file.txt
+chmod 755 /tmp/linux101-labs/perm/path-test
 
 # Проверить права каждого компонента пути
 namei -l /tmp/linux101-labs/perm/secret.txt
@@ -514,14 +746,20 @@ ls -Z /tmp/linux101-labs/perm/secret.txt
 2. Создать ext4 внутри образа.
 3. Смонтировать образ через loop.
 4. Записать файл и размонтировать.
-5. Посмотреть `/etc/fstab` и проверить текущие правила монтирования.
+5. Проверить, что данные сохраняются после повторного монтирования.
+6. Посмотреть `/etc/fstab` и проверить текущие правила монтирования.
 
 ```bash
 # Создать файл-образ 64 MiB
 dd if=/dev/zero of=/tmp/linux101-labs/fs.img bs=1M count=64
+ls -lh /tmp/linux101-labs/fs.img
+file /tmp/linux101-labs/fs.img
 
 # Создать файловую систему ext4 в образе
 mkfs.ext4 -F /tmp/linux101-labs/fs.img
+
+# Посмотреть метку и UUID файловой системы, если blkid доступен
+sudo blkid /tmp/linux101-labs/fs.img
 
 # Создать точку монтирования
 sudo mkdir -p /mnt/linux101-lab
@@ -532,15 +770,26 @@ sudo mount -o loop /tmp/linux101-labs/fs.img /mnt/linux101-lab
 # Проверить монтирование
 findmnt /mnt/linux101-lab
 df -hT /mnt/linux101-lab
+mount | grep /mnt/linux101-lab
 
 # Записать файл внутрь смонтированной файловой системы
 echo "mounted ok" | sudo tee /mnt/linux101-lab/check.txt
+sudo mkdir -p /mnt/linux101-lab/data
+echo "inside loop fs" | sudo tee /mnt/linux101-lab/data/info.txt
+sudo ls -la /mnt/linux101-lab
+sudo find /mnt/linux101-lab -maxdepth 2 -type f -exec ls -l {} \;
 
 # Размонтировать файловую систему
 sudo umount /mnt/linux101-lab
 
 # Проверить, что точка размонтирована
 findmnt /mnt/linux101-lab
+
+# Смонтировать повторно и убедиться, что файл сохранился
+sudo mount -o loop /tmp/linux101-labs/fs.img /mnt/linux101-lab
+cat /mnt/linux101-lab/check.txt
+cat /mnt/linux101-lab/data/info.txt
+sudo umount /mnt/linux101-lab
 
 # Посмотреть постоянные правила монтирования
 findmnt --fstab
@@ -569,7 +818,8 @@ du -sh /tmp/linux101-labs
 2. Найти PID и состояние.
 3. Посмотреть `/proc/<PID>`.
 4. Проверить PID 1 и nice value.
-5. Завершить процесс сигналом TERM.
+5. Проверить наличие процесса через `kill -0` и `jobs`.
+6. Завершить процесс сигналом TERM.
 
 ```bash
 # Запустить временный процесс в фоне
@@ -580,6 +830,11 @@ LAB_PID=$!
 
 # Вывести процесс
 ps -p "$LAB_PID" -o pid,ppid,user,stat,comm,args
+jobs -l
+
+# Проверить, что процесс существует, без отправки завершающего сигнала
+kill -0 "$LAB_PID"
+echo "$?"
 
 # Вывести текущий каталог процесса через /proc
 readlink /proc/"$LAB_PID"/cwd
@@ -587,6 +842,15 @@ readlink /proc/"$LAB_PID"/cwd
 # Вывести командную строку процесса
 tr '\0' ' ' < /proc/"$LAB_PID"/cmdline
 echo
+
+# Вывести часть статуса процесса из /proc
+grep -E '^(Name|State|PPid|Uid|Gid):' /proc/"$LAB_PID"/status
+
+# Посмотреть исполняемый файл процесса
+readlink /proc/"$LAB_PID"/exe
+
+# Посмотреть доступные имена сигналов
+kill -l | head
 
 # Отправить корректный сигнал завершения
 kill -TERM "$LAB_PID"
@@ -605,9 +869,12 @@ NICE_PID=$!
 ps -p "$NICE_PID" -o pid,ni,comm,args
 renice 15 -p "$NICE_PID"
 ps -p "$NICE_PID" -o pid,ni,comm,args
+kill -0 "$NICE_PID"
+echo "$?"
 
 # Завершить временный процесс
 kill -TERM "$NICE_PID"
+ps -p "$NICE_PID"
 ```
 
 **Контроль:** после `kill -TERM` процесс `sleep` исчезает из `ps`.
@@ -625,17 +892,23 @@ kill -TERM "$NICE_PID"
 3. Установить пакет.
 4. Проверить файлы пакета через `rpm`.
 5. Проверить целостность и документацию пакета.
-6. Удалить пакет.
+6. Посмотреть историю операции в `dnf`.
+7. Удалить пакет.
 
 ```bash
 # Вывести репозитории
 dnf repolist
+dnf repolist --enabled
 
 # Найти пакет tree
 dnf search tree
+dnf list tree
 
 # Вывести информацию о пакете
 dnf info tree
+
+# Найти, какой пакет предоставляет файл с таким именем
+dnf provides '*/tree'
 
 # Установить пакет
 sudo dnf install -y tree
@@ -646,15 +919,21 @@ tree --version
 
 # Проверить установленный пакет
 rpm -q tree
+rpm -qi tree
+dnf list installed tree
 
 # Вывести часть списка установленных пакетов
 rpm -qa | head
 
 # Вывести файлы пакета
 rpm -ql tree
+rpm -q --whatprovides "$(command -v tree)"
 
 # Вывести документацию пакета
 rpm -qd tree
+
+# Проверить, есть ли конфигурационные файлы в пакете
+rpm -qc tree
 
 # Найти владельца бинарника
 rpm -qf "$(command -v tree)"
@@ -662,8 +941,16 @@ rpm -qf "$(command -v tree)"
 # Проверить файлы пакета по RPM-базе
 rpm -V tree
 
+# Посмотреть историю последней операции dnf
+dnf history list | head
+dnf history info last
+
 # Удалить пакет
 sudo dnf remove -y tree
+
+# Проверить удаление
+rpm -q tree
+command -v tree
 ```
 
 **Контроль:** после удаления `rpm -q tree` сообщает, что пакет не установлен.
@@ -678,7 +965,9 @@ sudo dnf remove -y tree
 
 1. Проверить тип графической сессии.
 2. Прочитать настройки GNOME через `gsettings`.
-3. Создать скрытый файл и увидеть его через `ls`.
+3. Проверить параметры текущей пользовательской сессии через `loginctl`, если доступно.
+4. Создать скрытый файл и увидеть его через `ls`.
+5. Проверить скрытый файл обычными файловыми командами.
 
 ```bash
 # Проверить тип текущей сессии
@@ -693,17 +982,34 @@ command -v gsettings
 # Прочитать настройку GNOME, если gsettings доступен
 if command -v gsettings >/dev/null; then
   gsettings get org.gnome.desktop.interface clock-format
+  gsettings get org.gnome.desktop.interface color-scheme
+  gsettings list-keys org.gnome.desktop.interface | head
+fi
+
+# Посмотреть свойства текущей сессии, если loginctl доступен
+if command -v loginctl >/dev/null && [ -n "$XDG_SESSION_ID" ]; then
+  loginctl show-session "$XDG_SESSION_ID" -p Type -p Desktop -p Name -p State
 fi
 
 # Создать скрытый файл
 cd /tmp/linux101-labs
 touch .hidden-lab-file
+echo "hidden data" > .hidden-lab-file
 
 # Обычный ls не выводит скрытый файл
 ls
 
 # ls -a выводит скрытый файл
 ls -la
+
+# Скрытость не меняет права и владельца
+stat .hidden-lab-file
+cat .hidden-lab-file
+
+# Создать скрытый каталог
+mkdir -p .hidden-lab-dir
+touch .hidden-lab-dir/note.txt
+find .hidden-lab-dir -maxdepth 1 -type f -exec ls -l {} \;
 ```
 
 **Контроль:** скрытый файл отличается только отображением, не правами доступа.
@@ -722,11 +1028,13 @@ ls -la
 4. Проверить SELinux-контекст.
 5. Проверить заполненность файловой системы.
 6. Проверить процесс и код возврата.
-7. Удалить временные объекты.
+7. Проверить запись и наследование группы через setgid.
+8. Удалить временные объекты.
 
 ```bash
 # Создать группу для лабораторной
 sudo groupadd linux101case
+getent group linux101case
 
 # Создать общий каталог
 sudo mkdir -p /srv/linux101-case
@@ -736,21 +1044,32 @@ sudo chgrp linux101case /srv/linux101-case
 
 # Разрешить группе запись и поставить setgid
 sudo chmod 2770 /srv/linux101-case
+ls -ld /srv/linux101-case
 
 # Добавить текущего пользователя в группу
 sudo usermod -aG linux101case "$USER"
 
 # Проверить текущие группы процесса
 id
+groups
 
 # Открыть новую shell с группой без полного перелогина
 newgrp linux101case
 
+# Проверить группы уже внутри shell newgrp
+id
+
 # Создать файл в общем каталоге
 echo "case ok" > /srv/linux101-case/result.txt
+echo "second file" > /srv/linux101-case/second.txt
 
 # Проверить владельца, группу и права
 ls -l /srv/linux101-case
+stat /srv/linux101-case/result.txt
+
+# Проверить, доступна ли запись в каталог
+test -w /srv/linux101-case
+echo "$?"
 
 # Проверить путь по компонентам
 namei -l /srv/linux101-case/result.txt
@@ -764,12 +1083,17 @@ exit
 
 # Проверить файловую систему и размер рабочей зоны
 df -hT /tmp
+df -ih /tmp
+findmnt -T /srv
 du -sh /tmp/linux101-labs
+du -sh /srv/linux101-case 2>/dev/null
 
 # Проверить процесс и завершить его
 sleep 120 &
 DIAG_PID=$!
 ps -p "$DIAG_PID" -o pid,ppid,user,stat,comm,args
+kill -0 "$DIAG_PID"
+echo "$?"
 kill -TERM "$DIAG_PID"
 ps -p "$DIAG_PID"
 
