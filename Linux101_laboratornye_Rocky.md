@@ -24,6 +24,24 @@ id                            # UID, GID и группы текущего пол
 getenforce                    # Режим SELinux
 ```
 
+**Ключи команд**
+
+Пояснения ключей даются один раз; дальше тот же ключ читается так же, если команда не указана отдельно.
+
+- `mkdir -p` - создать родительские каталоги и не считать ошибкой, если каталог уже есть.
+- `ls -l`, `-a`, `-A`, `-d`, `-h`, `-i`, `-Z` - подробный вывод, все имена, почти все имена без `.` и `..`, сам каталог вместо содержимого, человекочитаемые размеры, inode, SELinux-контекст.
+- `man -w`, `-k`, `-f`, `-a` - путь к странице, поиск по базе whatis, точное краткое описание, все совпадения.
+- `find -type`, `-name`, `-maxdepth`, `-empty`, `-mtime`, `-mmin`, `-exec` - тип объекта, имя, глубина обхода, пустые файлы, время изменения в днях или минутах, действие над найденными объектами.
+- `grep -n`, `-E`, `-v`, `-A` - номера строк, extended regexp, инвертировать совпадение, вывести строки после совпадения.
+- `sed -i.bak`, `-n`; `diff -u`; `vim -R` - изменить файл на месте с backup, не печатать строки автоматически, unified diff, открыть read-only.
+- `tar -c`, `-x`, `-t`, `-z`, `-f`, `-C` - создать, извлечь, показать список, gzip, имя архива, перейти в каталог перед операцией.
+- `useradd -m`, `-s`, `-c`, `-G`; `usermod -aG`; `userdel -r` - создать home, задать shell, комментарий, дополнительные группы; добавить группу без удаления старых; удалить пользователя вместе с home.
+- `sudo -u`; `passwd -S`; `chage -l` - выполнить команду от имени пользователя, вывести status пароля, вывести параметры срока действия учетной записи.
+- `mkfs.ext4 -F`, `mount -o loop`, `mount -a`; `df -hT`, `df -ih`; `du -sh` - принудительно создать ФС на файле-образе, смонтировать через loop, проверить все записи `/etc/fstab`; человекочитаемый вывод с типом ФС, inode, суммарный размер.
+- `ps -p`, `-o`; `kill -l`; `nice -n`; `renice -p` - выбрать PID, задать колонки, список сигналов, nice value, PID процесса.
+- `rpm -q`, `-qi`, `-ql`, `-qd`, `-qc`, `-qf`, `-V`; `dnf -y` - запрос, информация, файлы, документация, конфиги, владелец файла, проверка пакета; автоматическое yes.
+- `test -e`, `-w`; `rm -rf` - проверить существование или доступ на запись; рекурсивно удалить без вопросов, только для cleanup учебных каталогов.
+
 ## Лабораторная работа 1. Первое знакомство с Linux-сессией
 
 **Теория:** Linux-сессия всегда выполняется в контексте конкретного пользователя, группы, shell и текущего каталога. Команды возвращают код завершения: `0` означает успешное выполнение, ненулевое значение указывает на ошибку, а `sudo` запускает отдельную команду с повышенными правами без смены всей пользовательской сессии.
@@ -269,6 +287,9 @@ man ls
 # Открыть документацию по самой справочной системе
 man man
 
+# На свежем стенде сначала обновить индекс, чтобы работали apropos и whatis
+sudo mandb
+
 # Найти страницы по слову в кратком описании
 apropos passwd | head
 man -k password | head
@@ -286,9 +307,6 @@ man -f passwd
 
 # Показать все найденные man-страницы с именем passwd без открытия
 man -wa passwd
-
-# Если поиск ничего не находит, обновить индекс whatis
-sudo mandb
 
 # Открыть разные секции passwd
 man 1 passwd                  # Команда passwd
@@ -364,9 +382,10 @@ lsblk -f
 # Вывести использование файловых систем
 df -hT
 
-# Посмотреть тип файловой системы для нескольких путей
+# Посмотреть типы обычной и виртуальных файловых систем
 stat -f /
-stat -f /tmp
+stat -f /proc
+stat -f /sys
 
 # Создать файлы для поиска
 mkdir -p /tmp/linux101-labs/find-demo
@@ -562,6 +581,7 @@ vim -R /etc/passwd
 # Создать временный файл
 echo "option=old" > /tmp/linux101-labs/vim.conf
 echo "enabled=yes" >> /tmp/linux101-labs/vim.conf
+echo "SELINUX=enforcing" >> /tmp/linux101-labs/vim.conf
 
 # Сделать копию перед правкой
 cp /tmp/linux101-labs/vim.conf /tmp/linux101-labs/vim.conf.before
@@ -579,6 +599,7 @@ vim /tmp/linux101-labs/vim.conf
 # o             # Открыть новую строку ниже
 # timeout=30    # Добавить строку
 # Esc           # Вернуться в normal mode
+# :%s/SELINUX=enforcing/SELINUX=disabled/g  # Заменить значение во всем файле
 # :set number   # Включить номера строк
 # :wq           # Сохранить и выйти
 
@@ -655,7 +676,7 @@ sudo groupdel linux101lab
 
 ## Лабораторная работа 9. Права доступа и SELinux-контексты
 
-**Теория:** Доступ к файлу определяется не только правами самого файла, но и правами всех каталогов в пути к нему. В Rocky Linux дополнительно работает SELinux: даже при корректных Unix-правах доступ может быть ограничен политикой безопасности, поэтому при диагностике проверяются режим SELinux и контексты объектов.
+**Теория:** Доступ к файлу определяется не только правами самого файла, но и правами всех каталогов в пути к нему. В Rocky Linux обычно дополнительно работает SELinux: для успешного доступа операцию должны разрешить и Unix-права, и политика SELinux, поэтому при диагностике `Permission denied` отдельно проверяются режим SELinux, контексты объектов и AVC-события.
 
 **Цель:** проверить Unix-права, владельца, группу и SELinux-контекст.
 
@@ -969,6 +990,25 @@ command -v tree
 4. Создать скрытый файл и увидеть его через `ls`.
 5. Проверить скрытый файл обычными файловыми командами.
 
+**Частые параметры `gsettings`**
+
+Точный набор ключей зависит от версии GNOME. Допустимые значения проверяются командой `gsettings range СХЕМА КЛЮЧ`.
+
+| Схема | Параметр | Что меняет | Типовые значения |
+| --- | --- | --- | --- |
+| `org.gnome.desktop.interface` | `clock-format` | Формат часов | `'24h'`, `'12h'` |
+| `org.gnome.desktop.interface` | `color-scheme` | Предпочтение светлой или темной темы, если ключ есть в этой версии GNOME | `'default'`, `'prefer-dark'`, `'prefer-light'` |
+| `org.gnome.desktop.interface` | `gtk-theme` | Тема GTK-приложений | строка, например `'Adwaita'` |
+| `org.gnome.desktop.interface` | `icon-theme` | Тема значков | строка, например `'Adwaita'` |
+| `org.gnome.desktop.interface` | `cursor-theme` | Тема курсора | строка, например `'Adwaita'` |
+| `org.gnome.desktop.interface` | `cursor-size` | Размер курсора | число, часто `24`, `32`, `48` |
+| `org.gnome.desktop.interface` | `text-scaling-factor` | Масштаб текста | число, например `1.0`, `1.25`, `1.5` |
+| `org.gnome.desktop.interface` | `enable-animations` | Анимации интерфейса | `true`, `false` |
+| `org.gnome.desktop.interface` | `clock-show-date` | Показывать дату в панели | `true`, `false` |
+| `org.gnome.desktop.interface` | `clock-show-weekday` | Показывать день недели в панели | `true`, `false` |
+| `org.gnome.desktop.interface` | `show-battery-percentage` | Показывать процент батареи | `true`, `false` |
+| `org.gnome.desktop.wm.preferences` | `button-layout` | Кнопки окна и их сторона | строка, например `'appmenu:close'`, `':minimize,maximize,close'` |
+
 ```bash
 # Проверить тип текущей сессии
 echo "$XDG_SESSION_TYPE"
@@ -982,7 +1022,11 @@ command -v gsettings
 # Прочитать настройку GNOME, если gsettings доступен
 if command -v gsettings >/dev/null; then
   gsettings get org.gnome.desktop.interface clock-format
-  gsettings get org.gnome.desktop.interface color-scheme
+  gsettings range org.gnome.desktop.interface clock-format
+  if gsettings list-keys org.gnome.desktop.interface | grep -qx color-scheme; then
+    gsettings get org.gnome.desktop.interface color-scheme
+    gsettings range org.gnome.desktop.interface color-scheme
+  fi
   gsettings list-keys org.gnome.desktop.interface | head
 fi
 
